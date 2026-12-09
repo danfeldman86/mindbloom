@@ -54,8 +54,10 @@ Do this on each device; entries from all devices are merged.
 
 While in **Testing**, only the test users you added can sign in. To let anyone use it:
 
-1. Add a privacy policy page (the app's Privacy screen text can be the basis) and fill in the
-   app home page and privacy policy links under **Branding**.
+1. Under **Branding**, fill in:
+   - App home page: `https://mindbloom-journal.vercel.app/`
+   - Privacy policy: `https://mindbloom-journal.vercel.app/privacy.html`
+   - Authorized domain: `mindbloom-journal.vercel.app`
 2. **Audience → Publish app**.
 
 `drive.appdata` is listed by Google as a non-sensitive scope, so no sensitive-scope review is needed.

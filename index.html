@@ -470,8 +470,6 @@
       <div class="menu">
         <button class="menu-trigger" id="menuBtn" aria-label="Menu">⋯</button>
         <div class="menu-pop" id="menuPop">
-          <button id="exportBtn">📤&nbsp; Export entries</button>
-          <button id="importBtn">📥&nbsp; Import backup</button>
           <button id="lockBtn">🔒&nbsp; <span id="lockBtnLabel">Set a PIN</span></button>
           <div id="syncMenu" style="display:none;">
             <div class="menu-sep"></div>
@@ -529,9 +527,10 @@
   <div class="about-block">
     <div class="about-row"><span class="about-ico">📱</span><div><div class="about-title">Your data stays with you</div><p class="about-text">Everything you write in MindBloom is stored locally in this browser, on this device. There is no MindBloom server and no one else can see your entries — not us, not anyone.</p></div></div>
     <div class="about-row"><span class="about-ico">💾</span><div><div class="about-title">Optional Google Drive backup</div><p class="about-text">If you turn on Google Drive from the ⋯ menu, a copy of your entries is saved in a hidden app folder in <em>your own</em> Google Drive and kept in sync across your devices. It goes straight from your device to Google; MindBloom can only see its own folder, not your other files. To remove it, disconnect here, then in Google Drive open Settings → Manage apps → MindBloom → Delete hidden app data.</p></div></div>
-    <div class="about-row"><span class="about-ico">💾</span><div><div class="about-title">Back up regularly</div><p class="about-text">Without Google Drive, your entries live only on this device and can be lost if you clear your browser data, switch devices or browsers, or delete the app. Use Export from the ⋯ menu to save a copy, and Import to restore it elsewhere.</p></div></div>
+    <div class="about-row"><span class="about-ico">💾</span><div><div class="about-title">Back up regularly</div><p class="about-text">Without Google Drive, your entries live only on this device and can be lost if you clear your browser data, switch devices or browsers, or delete the app. Turning on Google Drive from the ⋯ menu keeps a copy safe.</p></div></div>
     <div class="about-row"><span class="about-ico">🔒</span><div><div class="about-title">Optional PIN</div><p class="about-text">You can set a PIN from the ⋯ menu to keep casual passers-by from seeing your entries. It's a privacy screen, not strong encryption.</p></div></div>
   </div>
+  <p style="font-size:13.5px;color:var(--ink-soft);margin:6px 0 14px;">Read the full <a href="privacy.html" style="color:var(--accent);font-weight:700;">privacy policy</a>.</p>
   <div class="sheet-actions">
     <button class="btn btn-primary" id="privacyClose" style="flex:1;">Got it</button>
   </div>
@@ -698,7 +697,6 @@
   </div>
 </div>
 
-<input type="file" id="fileInput" accept="application/json" style="display:none" />
 
 <script>
 const DISTORTIONS = [
@@ -840,7 +838,7 @@ const EMPTIES = {
 // storage keys per technique
 const KEYS = { reframe: "reframer-entries-v1", lean: "reframer-lean-v1", values: "reframer-values-v1", erp: "mindbloom-erp-v1" };
 const MY_VALUES_KEY = "reframer-myvalues-v1";
-const BACKUP_AT_KEY = "mindbloom-backup-count-v1"; // total entry count at last export/dismiss
+const BACKUP_AT_KEY = "mindbloom-backup-count-v1"; // total entry count when the Drive nudge was last dismissed
 const BACKUP_THRESHOLD = 10; // remind after this many new entries since last backup
 let activeTab = "reframe";
 let data = { reframe: [], lean: [], values: [], erp: [] };
@@ -956,15 +954,15 @@ function renderBackupReminder(){
   const box = $("backupReminder");
   if(syncOn()){ box.style.display = "none"; box.innerHTML = ""; return; }
   const sinceBackup = totalEntries() - getBackupCount();
-  if(sinceBackup >= BACKUP_THRESHOLD){
+  if(GOOGLE_CLIENT_ID && sinceBackup >= BACKUP_THRESHOLD){
     box.style.display = "block";
     box.innerHTML =
       '<div class="backup-reminder"><span class="br-ico">💾</span>'+
-      '<div class="br-text"><div class="br-title">Time to back up</div>'+
-      '<div class="br-sub">You\'ve added '+sinceBackup+' entries since your last export. Save a copy so you don\'t lose them.</div></div>'+
-      '<div class="br-actions"><button class="br-btn" id="brExport">Export</button>'+
+      '<div class="br-text"><div class="br-title">Keep your entries safe</div>'+
+      '<div class="br-sub">They\'re only saved on this device. Back them up to your Google Drive so you don\'t lose them.</div></div>'+
+      '<div class="br-actions"><button class="br-btn" id="brExport">Back up</button>'+
       '<button class="br-dismiss" id="brDismiss" aria-label="Dismiss">✕</button></div></div>';
-    $("brExport").addEventListener("click", ()=>$("exportBtn").click());
+    $("brExport").addEventListener("click", ()=>syncButton());
     $("brDismiss").addEventListener("click", markBackedUp); // dismiss resets the counter too
   } else {
     box.style.display = "none";
@@ -1413,52 +1411,6 @@ $("search").addEventListener("input", render);
 $("menuBtn").addEventListener("click", e=>{ e.stopPropagation(); $("menuPop").classList.toggle("open"); });
 document.addEventListener("click", ()=>$("menuPop").classList.remove("open"));
 
-/* export = all techniques together; import merges into the right buckets */
-$("exportBtn").addEventListener("click", ()=>{
-  const payload = { version: 4, reframe: data.reframe, lean: data.lean, values: data.values, erp: data.erp, myValues: myValues };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = "mindbloom-backup-"+new Date().toISOString().slice(0,10)+".json";
-  a.click(); URL.revokeObjectURL(url);
-  markBackedUp();
-});
-$("importBtn").addEventListener("click", ()=>$("fileInput").click());
-$("fileInput").addEventListener("change", e=>{
-  const file = e.target.files[0]; if(!file) return;
-  const r = new FileReader();
-  r.onload = ()=>{
-    try {
-      const parsed = JSON.parse(r.result);
-      let added = 0;
-      const merge = (key, arr) => {
-        if(!Array.isArray(arr)) return;
-        const existing = new Set(data[key].map(x=>x.id));
-        for(const d of arr){ if(d && d.id && !existing.has(d.id)){ data[key].push(d); added++; } }
-      };
-      if(Array.isArray(parsed)){
-        // legacy v1 backup: a flat array of reframe entries
-        merge("reframe", parsed);
-      } else {
-        merge("reframe", parsed.reframe);
-        merge("lean", parsed.lean);
-        merge("values", parsed.values);
-        merge("erp", parsed.erp);
-        // adopt saved core values only if the user hasn't set any yet
-        if(myValues.length===0 && Array.isArray(parsed.myValues)){
-          myValues = parsed.myValues.filter(v=>VALUE_SET.has(v));
-          saveMyValues();
-        }
-      }
-      save();
-      renderHowto();
-      render();
-      alert("Imported "+added+" new "+(added===1?"entry":"entries")+".");
-    } catch { alert("That file couldn't be read as a MindBloom backup."); }
-  };
-  r.readAsText(file);
-  e.target.value="";
-});
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", ()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
