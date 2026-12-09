@@ -150,6 +150,12 @@
   .icon-btn:active { transform: scale(0.85); }
   .icon-btn.del:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 
+  .dump-text { font-size: 16px; color: var(--ink); margin: 11px 0 6px; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dump-text.clamped { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+  .dump-meta { font-size: 12.5px; color: var(--ink-faint); font-weight: 600; margin: 0 0 4px; display: flex; gap: 12px; align-items: center; }
+  .dump-more { font: inherit; font-size: 12.5px; font-weight: 700; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; }
+  #dumpText { min-height: 46vh; font-size: 16px; line-height: 1.55; }
+  .dump-draft { font-size: 12.5px; color: var(--ink-faint); font-weight: 600; margin: -6px 0 10px; min-height: 16px; }
   .thought-text { font-size: 16.5px; color: var(--ink); margin: 11px 0 13px; font-weight: 500; }
   .tag {
     display: inline-flex; align-items: center; gap: 7px;
@@ -459,7 +465,7 @@
   <div class="header-inner">
     <div>
       <h1><span class="emoji" aria-hidden="true"><img src="icon-192.png" alt="" width="34" height="34" style="display:block;border-radius:9px;" /></span> MindBloom</h1>
-      <p class="purpose">A quiet place to notice your thoughts and build a healthier relationship with them — through reframing, leaning into worries, living your values, and facing fears step by step.</p>
+      <p class="purpose">A quiet place to notice your thoughts and build a healthier relationship with them — through reframing, leaning into worries, living your values, facing fears step by step, and simply emptying your head.</p>
       <p class="sub" id="count">—</p>
     </div>
     <div class="header-right">
@@ -486,6 +492,7 @@
     <button class="tab" data-tab="lean">🌀 Leaning In</button>
     <button class="tab" data-tab="values">🧭 Living My Values</button>
     <button class="tab" data-tab="erp">🪜 Exposure Ladder</button>
+    <button class="tab" data-tab="dump">🌊 Brain Dump</button>
   </div>
 </header>
 
@@ -512,6 +519,7 @@
     <div class="about-row"><span class="about-ico">🧠</span><div><div class="about-title">CBT — Cognitive Behavioral Therapy</div><p class="about-text">Works on the link between thoughts, feelings, and actions. The idea is that changing unhelpful thinking patterns can shift how you feel and what you do. <strong>Thought Reframing</strong> is the CBT tool here.</p></div></div>
     <div class="about-row"><span class="about-ico">🧭</span><div><div class="about-title">ACT — Acceptance &amp; Commitment Therapy</div><p class="about-text">Rather than fighting difficult thoughts, ACT focuses on accepting them and acting on your values anyway. <strong>Leaning In</strong> and <strong>Living My Values</strong> draw on ACT.</p></div></div>
     <div class="about-row"><span class="about-ico">🪜</span><div><div class="about-title">ERP — Exposure &amp; Response Prevention</div><p class="about-text">A structured way to face feared situations gradually while resisting the urge to avoid or ritualize. Often used for anxiety and OCD. The <strong>Exposure Ladder</strong> organizes this work.</p></div></div>
+    <div class="about-row"><span class="about-ico">🌊</span><div><div class="about-title">Brain Dump — free writing</div><p class="about-text">An unstructured space to write out everything on your mind. Putting thoughts on paper can help you see them more clearly and spot which ones are worth working on with the other tools.</p></div></div>
     <div class="about-row"><span class="about-ico">🌱</span><div><div class="about-title">A self-help tool, not therapy</div><p class="about-text">MindBloom helps you practice these techniques, but it isn't medical care or a substitute for a professional — especially for ERP. If you're struggling, please reach out to a qualified therapist, and in a crisis contact local emergency services or a crisis line.</p></div></div>
   </div>
   <div class="sheet-actions">
@@ -558,6 +566,21 @@
   <div class="sheet-actions">
     <button class="btn" id="cancelBtn">Cancel</button>
     <button class="btn btn-primary" id="saveBtn">Save it</button>
+  </div>
+</div>
+
+<!-- Brain Dump sheet -->
+<div class="sheet-backdrop" id="dumpBackdrop"></div>
+<div class="sheet" id="dumpSheet" role="dialog" aria-modal="true">
+  <div class="grabber"></div>
+  <h2 id="dumpTitle">Brain dump</h2>
+  <div class="field">
+    <textarea id="dumpText" placeholder="Everything on your mind, in any order. Don't edit, don't judge — just let it out…"></textarea>
+  </div>
+  <p class="dump-draft" id="dumpDraftNote"></p>
+  <div class="sheet-actions">
+    <button class="btn" id="dumpCancel">Close</button>
+    <button class="btn btn-primary" id="dumpSave">Save it</button>
   </div>
 </div>
 
@@ -790,6 +813,16 @@ const HOWTO = {
     ],
     note: "The goal isn't to reassure yourself it won't happen — it's to take the worry so far it stops feeling threatening and starts feeling silly."
   },
+  dump: {
+    title: "🌊 Brain Dump",
+    tagline: "Empty your head onto the page so your mind doesn't have to hold it all.",
+    steps: [
+      "Set a few minutes aside and write whatever is on your mind: worries, to-dos, half-thoughts, feelings, anything.",
+      "Don't organize, correct or judge it. Keep writing until it feels like the stream has slowed down.",
+      "Read it back if you like. Some of it may be worth taking into another tool here, like reframing a thought or leaning into a worry."
+    ],
+    note: "Getting thoughts out of your head and onto the page often makes them feel smaller and easier to sort. Unsaved writing is kept as a draft, so closing by accident won't lose it."
+  },
   values: {
     title: "🧭 Living My Values",
     tagline: "Check whether a thought or action moves you toward the person you want to be.",
@@ -828,6 +861,11 @@ const EMPTIES = {
     ["⭐","Nothing here yet.","Catch a moment that moved you toward or away."],
     ["🪴","Empty for now.","Your values check-ins will appear here."]
   ],
+  dump: [
+    ["🌊","Nothing dumped yet.","Tap the button and let it all out."],
+    ["🧺","Your mind's basket is empty here.","Write down whatever is swirling around."],
+    ["📝","A blank page, ready for you.","No structure needed — just start typing."]
+  ],
   erp: [
     ["🪜","Your ladder is empty.","Add a feared situation and rate it 1–10."],
     ["🧗","Nothing to climb yet.","Build your hierarchy from easiest to hardest."],
@@ -836,12 +874,13 @@ const EMPTIES = {
 };
 
 // storage keys per technique
-const KEYS = { reframe: "reframer-entries-v1", lean: "reframer-lean-v1", values: "reframer-values-v1", erp: "mindbloom-erp-v1" };
+const KEYS = { reframe: "reframer-entries-v1", lean: "reframer-lean-v1", values: "reframer-values-v1", erp: "mindbloom-erp-v1", dump: "mindbloom-dump-v1" };
 const MY_VALUES_KEY = "reframer-myvalues-v1";
 const BACKUP_AT_KEY = "mindbloom-backup-count-v1"; // total entry count when the Drive nudge was last dismissed
 const BACKUP_THRESHOLD = 10; // remind after this many new entries since last backup
 let activeTab = "reframe";
-let data = { reframe: [], lean: [], values: [], erp: [] };
+let data = { reframe: [], lean: [], values: [], erp: [], dump: [] };
+let dumpEditingId = null;   // brain dump sheet
 let editingId = null;       // reframe sheet
 let leanEditingId = null;   // lean sheet
 let valEditingId = null;    // values sheet
@@ -858,14 +897,15 @@ const emptyChoice = {
   reframe: EMPTIES.reframe[Math.floor(Math.random()*EMPTIES.reframe.length)],
   lean: EMPTIES.lean[Math.floor(Math.random()*EMPTIES.lean.length)],
   values: EMPTIES.values[Math.floor(Math.random()*EMPTIES.values.length)],
-  erp: EMPTIES.erp[Math.floor(Math.random()*EMPTIES.erp.length)]
+  erp: EMPTIES.erp[Math.floor(Math.random()*EMPTIES.erp.length)],
+  dump: EMPTIES.dump[Math.floor(Math.random()*EMPTIES.dump.length)]
 };
 
 const $ = id => document.getElementById(id);
 const esc = s => (s||"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function load() {
-  for (const k of ["reframe","lean","values","erp"]) {
+  for (const k of ["reframe","lean","values","erp","dump"]) {
     try { data[k] = JSON.parse(localStorage.getItem(KEYS[k])) || []; }
     catch { data[k] = []; }
   }
@@ -887,7 +927,7 @@ function writeAll() {
 
 /* change tracking: stamp edited entries with u (updated time) and remember deletions,
    so devices can be merged without losing edits or bringing deleted entries back */
-const TABS = ["reframe","lean","values","erp"];
+const TABS = ["reframe","lean","values","erp","dump"];
 const DELETED_KEY = "mindbloom-deleted-v1";
 const MY_VALUES_U_KEY = "mindbloom-myvalues-updated-v1";
 let lastSaved = {};
@@ -946,7 +986,7 @@ function renderHowto(){
   if(sb) sb.addEventListener("click", ()=>openValuesPicker("setup"));
 }
 
-function totalEntries(){ return data.reframe.length + data.lean.length + data.values.length + data.erp.length; }
+function totalEntries(){ return TABS.reduce((n,k)=>n+data[k].length, 0); }
 function getBackupCount(){ try { return parseInt(localStorage.getItem(BACKUP_AT_KEY) || "0", 10) || 0; } catch { return 0; } }
 function markBackedUp(){ try { localStorage.setItem(BACKUP_AT_KEY, String(totalEntries())); } catch {} renderBackupReminder(); }
 
@@ -987,6 +1027,8 @@ function render(){
   let countText;
   if(activeTab==="reframe"){
     countText = n===0 ? "Let's catch your first thought" : n + (n===1?" thought reframed ✨":" thoughts reframed ✨");
+  } else if(activeTab==="dump"){
+    countText = n===0 ? "Let it all out" : n + (n===1?" brain dump 🌊":" brain dumps 🌊");
   } else if(activeTab==="lean"){
     countText = n===0 ? "Let's catch your first worry" : n + (n===1?" worry leaned into 🌀":" worries leaned into 🌀");
   } else {
@@ -1016,11 +1058,17 @@ function render(){
           '<button class="icon-btn" data-edit="'+e.id+'" aria-label="Edit">✏️</button>'+
           '<button class="icon-btn del" data-del="'+e.id+'" aria-label="Delete">🗑️</button>'+
         '</span></div>'+
-      '<p class="thought-text">'+esc(e.thought)+'</p>';
+      (activeTab==="dump" ? '' : '<p class="thought-text">'+esc(e.thought)+'</p>');
     if(activeTab==="reframe"){
       const col = COLOR_OF[e.distortion] || "#7b7468";
       html += (e.distortion ? '<span class="tag" style="background:'+col+'22;color:'+col+';border-color:'+col+'44;"><span class="dot" style="background:'+col+';"></span>'+esc(e.distortion)+'</span>' : '')+
         (e.reframe ? '<div class="reframe-block"><span class="reframe-label">🌱 Reframe</span><p class="reframe-text">'+esc(e.reframe)+'</p></div>' : '');
+    } else if(activeTab==="dump"){
+      const words = (e.thought.match(/\S+/g)||[]).length;
+      const long = e.thought.length > 320 || e.thought.split("\n").length > 6;
+      html += '<p class="dump-text'+(long?' clamped':'')+'">'+esc(e.thought)+'</p>'+
+        '<p class="dump-meta"><span>'+words+(words===1?' word':' words')+'</span>'+
+        (long ? '<button class="dump-more" data-more>Show more</button>' : '')+'</p>';
     } else if(activeTab==="lean"){
       html += (e.exag ? '<div class="reframe-block"><span class="reframe-label lean">🌀 Taken to the extreme</span><p class="reframe-text">'+esc(e.exag)+'</p></div>' : '');
     } else {
@@ -1095,7 +1143,7 @@ function closeSheet(sheet, backdrop){ sheet.classList.remove("open"); backdrop.c
 function setTab(tab){
   activeTab = tab;
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active", t.getAttribute("data-tab")===tab));
-  $("fabLabel").textContent = tab==="reframe" ? "Catch a thought" : (tab==="lean" ? "Catch a worry" : (tab==="values" ? "Log a moment" : "Add a rung"));
+  $("fabLabel").textContent = tab==="reframe" ? "Catch a thought" : (tab==="lean" ? "Catch a worry" : (tab==="values" ? "Log a moment" : (tab==="dump" ? "Start a brain dump" : "Add a rung")));
   $("search").value = "";
   renderHowto();
   render();
@@ -1158,6 +1206,38 @@ $("dlist").addEventListener("click", e=>{
   const li=e.target.closest("[data-pick]"); if(!li) return;
   setDistortion(li.getAttribute("data-pick"));
   closeSheet($("pickSheet"), $("pickBackdrop"));
+});
+
+/* ---- Brain Dump sheet (keeps an unsaved draft so nothing is lost) ---- */
+const DUMP_DRAFT_KEY = "mindbloom-dump-draft-v1";
+function openDump(entry){
+  dumpEditingId = entry ? entry.id : null;
+  $("dumpTitle").textContent = entry ? "Edit brain dump" : "Brain dump";
+  let draft = "";
+  if(!entry){ try { draft = localStorage.getItem(DUMP_DRAFT_KEY) || ""; } catch {} }
+  $("dumpText").value = entry ? entry.thought : draft;
+  $("dumpDraftNote").textContent = draft ? "Picked up where you left off." : "";
+  openSheet($("dumpSheet"), $("dumpBackdrop"));
+  setTimeout(()=>{ const t=$("dumpText"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, 340);
+}
+function closeDump(){ closeSheet($("dumpSheet"), $("dumpBackdrop")); }
+$("dumpText").addEventListener("input", ()=>{
+  if(dumpEditingId) return;
+  try { localStorage.setItem(DUMP_DRAFT_KEY, $("dumpText").value); } catch {}
+  $("dumpDraftNote").textContent = $("dumpText").value.trim() ? "Draft saved on this device." : "";
+});
+$("dumpCancel").addEventListener("click", closeDump);
+$("dumpBackdrop").addEventListener("click", closeDump);
+$("dumpSave").addEventListener("click", ()=>{
+  const t=$("dumpText").value.replace(/\s+$/,"").replace(/^\s*\n/,"");
+  if(!t.trim()){ $("dumpText").focus(); return; }
+  if(dumpEditingId){
+    data.dump = data.dump.map(e => e.id===dumpEditingId ? {...e, thought:t} : e);
+  } else {
+    data.dump.push({ id:"d"+Date.now()+Math.random().toString(36).slice(2,6), ts:Date.now(), thought:t });
+    try { localStorage.removeItem(DUMP_DRAFT_KEY); } catch {}
+  }
+  save(); closeDump(); render();
 });
 
 /* ---- Leaning In sheet ---- */
@@ -1371,6 +1451,7 @@ $("vpickDone").addEventListener("click", ()=>{
 function openForTab(entry){
   if(activeTab==="reframe") openEntry(entry);
   else if(activeTab==="lean") openLean(entry);
+  else if(activeTab==="dump") openDump(entry);
   else if(activeTab==="values") openVal(entry);
   else openErp(entry);
 }
@@ -1378,6 +1459,13 @@ $("fab").addEventListener("click", ()=>openForTab(null));
 
 /* card actions (shared) */
 $("list").addEventListener("click", e=>{
+  const more = e.target.closest("[data-more]");
+  if(more){
+    const txt = more.closest(".card").querySelector(".dump-text");
+    const open = txt.classList.toggle("clamped");
+    more.textContent = open ? "Show more" : "Show less";
+    return;
+  }
   // ERP cards open the detail sheet on tap
   const erpCard = e.target.closest("[data-erp]");
   if(erpCard){ openErpDetail(erpCard.getAttribute("data-erp")); return; }
@@ -1568,7 +1656,7 @@ function mergeData(a, b){
   return out;
 }
 function localPayload(){
-  return { reframe: data.reframe, lean: data.lean, values: data.values, erp: data.erp,
+  return { reframe: data.reframe, lean: data.lean, values: data.values, erp: data.erp, dump: data.dump,
     myValues: myValues, myValuesU: parseInt(lsGet(MY_VALUES_U_KEY) || "0", 10) || 0, deleted: getDeleted() };
 }
 function applyMerged(m){
