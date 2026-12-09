@@ -1,5 +1,5 @@
 // Bump this version string on every deploy to force a fresh cache.
-const CACHE = "mindbloom-v3";
+const CACHE = "mindbloom-v4";
 const ASSETS = [
   "./",
   "./index.html",

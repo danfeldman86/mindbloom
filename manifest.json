@@ -1,7 +1,7 @@
 {
   "name": "MindBloom",
   "short_name": "MindBloom",
-  "description": "Three ways to work with your thoughts: reframing, leaning in, and living your values.",
+  "description": "Work with your thoughts: reframing, brain dumps, leaning in, and living your values.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
