@@ -1,5 +1,5 @@
 // Bump this version string on every deploy to force a fresh cache.
-const CACHE = "mindbloom-v2";
+const CACHE = "mindbloom-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -23,6 +23,8 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   const req = e.request;
+  // Only handle this app's own files: never cache Google sign-in or Drive requests.
+  if (new URL(req.url).origin !== self.location.origin) return;
   const isHTML = req.mode === "navigate" ||
     (req.headers.get("accept") || "").includes("text/html");
 

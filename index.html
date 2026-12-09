@@ -385,6 +385,8 @@
     font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); padding: 11px 13px; border-radius: 9px; cursor: pointer; text-align: left;
   }
   .menu-pop button:hover { background: var(--line-soft); }
+  .menu-pop .menu-note { font-size: 12.5px; font-weight: 500; color: var(--ink-soft); padding: 2px 13px 9px; line-height: 1.35; }
+  .menu-pop .menu-sep { height: 2px; background: var(--line-soft); margin: 4px 6px; border-radius: 2px; }
   .menu-trigger { border: 2px solid var(--line); background: var(--surface); color: var(--ink-soft); border-radius: 50%; width: 42px; height: 42px; font-size: 20px; cursor: pointer; transition: transform 0.1s; }
   .menu-trigger:active { transform: scale(0.9); }
 
@@ -471,6 +473,12 @@
           <button id="exportBtn">📤&nbsp; Export entries</button>
           <button id="importBtn">📥&nbsp; Import backup</button>
           <button id="lockBtn">🔒&nbsp; <span id="lockBtnLabel">Set a PIN</span></button>
+          <div id="syncMenu" style="display:none;">
+            <div class="menu-sep"></div>
+            <button id="syncBtn">☁️&nbsp; <span id="syncBtnLabel">Back up to Google Drive</span></button>
+            <div class="menu-note" id="syncInfo"></div>
+            <button id="syncOffBtn" style="display:none;">🚫&nbsp; Disconnect Google Drive</button>
+          </div>
         </div>
       </div>
     </div>
@@ -491,6 +499,7 @@
     </div>
   </div>
   <div id="howto"></div>
+  <div id="syncBar" style="display:none;"></div>
   <div id="backupReminder" style="display:none;"></div>
   <div id="list"></div>
 </div>
@@ -518,8 +527,9 @@
   <div class="grabber"></div>
   <h2>Privacy</h2>
   <div class="about-block">
-    <div class="about-row"><span class="about-ico">📱</span><div><div class="about-title">Your data stays on this device</div><p class="about-text">Everything you write in MindBloom is stored locally in this browser, on this device only. It is never sent to a server and no one else can see it — not us, not anyone.</p></div></div>
-    <div class="about-row"><span class="about-ico">💾</span><div><div class="about-title">Back up regularly</div><p class="about-text">Because nothing is stored online, your entries can be lost if you clear your browser data, switch devices or browsers, or delete the app. Use Export from the ⋯ menu to save a copy, and Import to restore it elsewhere.</p></div></div>
+    <div class="about-row"><span class="about-ico">📱</span><div><div class="about-title">Your data stays with you</div><p class="about-text">Everything you write in MindBloom is stored locally in this browser, on this device. There is no MindBloom server and no one else can see your entries — not us, not anyone.</p></div></div>
+    <div class="about-row"><span class="about-ico">💾</span><div><div class="about-title">Optional Google Drive backup</div><p class="about-text">If you turn on Google Drive from the ⋯ menu, a copy of your entries is saved in a hidden app folder in <em>your own</em> Google Drive and kept in sync across your devices. It goes straight from your device to Google; MindBloom can only see its own folder, not your other files. To remove it, disconnect here, then in Google Drive open Settings → Manage apps → MindBloom → Delete hidden app data.</p></div></div>
+    <div class="about-row"><span class="about-ico">💾</span><div><div class="about-title">Back up regularly</div><p class="about-text">Without Google Drive, your entries live only on this device and can be lost if you clear your browser data, switch devices or browsers, or delete the app. Use Export from the ⋯ menu to save a copy, and Import to restore it elsewhere.</p></div></div>
     <div class="about-row"><span class="about-ico">🔒</span><div><div class="about-title">Optional PIN</div><p class="about-text">You can set a PIN from the ⋯ menu to keep casual passers-by from seeing your entries. It's a privacy screen, not strong encryption.</p></div></div>
   </div>
   <div class="sheet-actions">
@@ -863,11 +873,43 @@ function load() {
   }
   try { myValues = JSON.parse(localStorage.getItem(MY_VALUES_KEY)) || []; }
   catch { myValues = []; }
+  snapshotData();
   renderHowto();
   render();
 }
-function save() { try { localStorage.setItem(KEYS[activeTab], JSON.stringify(data[activeTab])); } catch {} }
-function saveMyValues() { try { localStorage.setItem(MY_VALUES_KEY, JSON.stringify(myValues)); } catch {} }
+function save() { trackChanges(); writeAll(); syncSoon(); }
+function saveMyValues() {
+  try { localStorage.setItem(MY_VALUES_KEY, JSON.stringify(myValues)); localStorage.setItem(MY_VALUES_U_KEY, String(Date.now())); } catch {}
+  syncSoon();
+}
+function writeAll() {
+  for (const k of TABS) { try { localStorage.setItem(KEYS[k], JSON.stringify(data[k])); } catch {} }
+  snapshotData();
+}
+
+/* change tracking: stamp edited entries with u (updated time) and remember deletions,
+   so devices can be merged without losing edits or bringing deleted entries back */
+const TABS = ["reframe","lean","values","erp"];
+const DELETED_KEY = "mindbloom-deleted-v1";
+const MY_VALUES_U_KEY = "mindbloom-myvalues-updated-v1";
+let lastSaved = {};
+function snapshotData(){ for (const k of TABS) lastSaved[k] = new Map(data[k].map(e => [e.id, JSON.stringify(e)])); }
+function getDeleted(){ try { return JSON.parse(localStorage.getItem(DELETED_KEY)) || {}; } catch { return {}; } }
+function setDeleted(d){ try { localStorage.setItem(DELETED_KEY, JSON.stringify(d)); } catch {} }
+function trackChanges(){
+  const now = Date.now(), deleted = getDeleted();
+  let delChanged = false;
+  for (const k of TABS) {
+    const prev = lastSaved[k] || new Map();
+    const ids = new Set();
+    data[k] = data[k].map(e => {
+      ids.add(e.id);
+      return prev.get(e.id) === JSON.stringify(e) ? e : { ...e, u: now };
+    });
+    for (const id of prev.keys()) if (!ids.has(id)) { deleted[id] = now; delChanged = true; }
+  }
+  if (delChanged) setDeleted(deleted);
+}
 
 function dayKey(ts){ const d=new Date(ts); return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate(); }
 function dayLabel(ts){
@@ -912,6 +954,7 @@ function markBackedUp(){ try { localStorage.setItem(BACKUP_AT_KEY, String(totalE
 
 function renderBackupReminder(){
   const box = $("backupReminder");
+  if(syncOn()){ box.style.display = "none"; box.innerHTML = ""; return; }
   const sinceBackup = totalEntries() - getBackupCount();
   if(sinceBackup >= BACKUP_THRESHOLD){
     box.style.display = "block";
@@ -1407,10 +1450,7 @@ $("fileInput").addEventListener("change", e=>{
           saveMyValues();
         }
       }
-      localStorage.setItem(KEYS.reframe, JSON.stringify(data.reframe));
-      localStorage.setItem(KEYS.lean, JSON.stringify(data.lean));
-      localStorage.setItem(KEYS.values, JSON.stringify(data.values));
-      localStorage.setItem(KEYS.erp, JSON.stringify(data.erp));
+      save();
       renderHowto();
       render();
       alert("Imported "+added+" new "+(added===1?"entry":"entries")+".");
@@ -1525,11 +1565,275 @@ document.addEventListener("visibilitychange", ()=>{
   }
 });
 
+/* ---- Google Drive sync (optional) ----
+   Saves one JSON file in the user's hidden Drive "app data" folder (scope drive.appdata),
+   which this app can read but the user's other Drive files are never visible to it.
+   Uses Google's OAuth redirect flow, so it works in a home-screen web app without popups.
+   Paste the OAuth client ID from Google Cloud Console below. Leave it empty to hide sync. */
+const GOOGLE_CLIENT_ID = "779189706034-2h1bblaposs0mp43qfbf59up047is5r3.apps.googleusercontent.com";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+const SYNC_FILE = "mindbloom-data.json";
+const SK = {
+  on: "mindbloom-sync-on-v1",
+  token: "mindbloom-sync-token-v1",
+  email: "mindbloom-sync-email-v1",
+  last: "mindbloom-sync-last-v1",
+  dirty: "mindbloom-sync-dirty-v1",
+  auth: "mindbloom-sync-auth-v1"
+};
+let syncState = "idle";   // idle | syncing | ok | expired | error | denied | noscope
+let syncBusy = false, syncAgain = false, syncTimer = null;
+
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const lsDel = k => { try { localStorage.removeItem(k); } catch {} };
+
+function syncOn(){ return !!GOOGLE_CLIENT_ID && lsGet(SK.on) === "1"; }
+function getToken(){
+  try { const t = JSON.parse(lsGet(SK.token)); return t && t.exp > Date.now() ? t.token : null; } catch { return null; }
+}
+
+/* ---- merging two copies (this device + Drive) ---- */
+function stampOf(e){ return e.u || e.ts || 0; }
+function mergeData(a, b){
+  const deleted = { ...(b.deleted || {}) };
+  for (const [id, t] of Object.entries(a.deleted || {})) if (!(deleted[id] >= t)) deleted[id] = t;
+  const out = { deleted };
+  for (const k of TABS) {
+    const m = new Map();
+    for (const e of (b[k] || [])) if (e && e.id) m.set(e.id, e);
+    for (const e of (a[k] || [])) if (e && e.id) {
+      const o = m.get(e.id);
+      if (!o || stampOf(e) >= stampOf(o)) m.set(e.id, e);
+    }
+    // an entry stays deleted unless it was edited after the deletion
+    out[k] = [...m.values()].filter(e => !(deleted[e.id] >= stampOf(e)));
+  }
+  const au = a.myValuesU || 0, bu = b.myValuesU || 0;
+  const aV = Array.isArray(a.myValues) ? a.myValues : [], bV = Array.isArray(b.myValues) ? b.myValues : [];
+  if (au > bu || (au === bu && aV.length >= bV.length)) { out.myValues = aV; out.myValuesU = au; }
+  else { out.myValues = bV; out.myValuesU = bu; }
+  return out;
+}
+function localPayload(){
+  return { reframe: data.reframe, lean: data.lean, values: data.values, erp: data.erp,
+    myValues: myValues, myValuesU: parseInt(lsGet(MY_VALUES_U_KEY) || "0", 10) || 0, deleted: getDeleted() };
+}
+function applyMerged(m){
+  for (const k of TABS) data[k] = m[k];
+  myValues = m.myValues.filter(v => VALUE_SET.has(v));
+  lsSet(MY_VALUES_KEY, JSON.stringify(myValues));
+  lsSet(MY_VALUES_U_KEY, String(m.myValuesU || 0));
+  setDeleted(m.deleted);
+  writeAll();
+  renderHowto();
+  render();
+}
+
+/* ---- Drive REST calls ---- */
+async function driveFetch(url, opts, token){
+  const res = await fetch(url, { ...opts, headers: { ...(opts && opts.headers || {}), Authorization: "Bearer " + token } });
+  if (!res.ok) { const err = new Error("Drive " + res.status); err.status = res.status; throw err; }
+  return res;
+}
+async function driveList(token){
+  const q = encodeURIComponent("name='" + SYNC_FILE + "' and trashed=false");
+  const r = await driveFetch("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id)&q=" + q, {}, token);
+  return (await r.json()).files || [];
+}
+async function driveRead(token, id){
+  const r = await driveFetch("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media", {}, token);
+  try { return JSON.parse(await r.text()) || {}; } catch { return {}; }
+}
+async function driveWrite(token, id, body){
+  if (id) {
+    await driveFetch("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media",
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body }, token);
+    return;
+  }
+  const boundary = "mb" + Math.random().toString(36).slice(2);
+  const meta = JSON.stringify({ name: SYNC_FILE, parents: ["appDataFolder"], mimeType: "application/json" });
+  const multipart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta +
+    "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n" + body + "\r\n--" + boundary + "--";
+  await driveFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+    { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body: multipart }, token);
+}
+async function driveEmail(token){
+  try {
+    const r = await driveFetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", {}, token);
+    return ((await r.json()).user || {}).emailAddress || "";
+  } catch { return ""; }
+}
+
+/* ---- the sync itself: download, merge, save here, upload ---- */
+async function syncNow(){
+  if (!syncOn()) return;
+  const token = getToken();
+  if (!token) { setSyncState("expired"); return; }
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true; setSyncState("syncing");
+  try {
+    const files = await driveList(token);
+    let remote = {};
+    for (const f of files) remote = mergeData(await driveRead(token, f.id), remote);
+    // merge and apply in one synchronous step, so no edit made meanwhile can be lost
+    const merged = mergeData(localPayload(), remote);
+    applyMerged(merged);
+    const body = JSON.stringify({ app: "MindBloom", version: 5, savedAt: Date.now(), ...merged });
+    await driveWrite(token, files.length ? files[0].id : null, body);
+    lsSet(SK.last, String(Date.now()));
+    lsDel(SK.dirty);
+    setSyncState("ok");
+  } catch (err) {
+    if (err && (err.status === 401 || err.status === 403)) { lsDel(SK.token); setSyncState("expired"); }
+    else setSyncState("error");
+  } finally {
+    syncBusy = false;
+    if (syncAgain) { syncAgain = false; syncNow(); }
+  }
+}
+function syncSoon(){
+  if (!syncOn()) return;
+  lsSet(SK.dirty, "1");
+  clearTimeout(syncTimer);
+  if (getToken()) syncTimer = setTimeout(syncNow, 1500);
+  else setSyncState("expired");
+}
+
+/* ---- sign-in (OAuth redirect, token kept for about an hour) ---- */
+function redirectUri(){ return location.origin + location.pathname.replace(/index\.html$/, ""); }
+function startAuth(mode){   // mode: "interactive" | "silent"
+  const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  lsSet(SK.auth, JSON.stringify({ state, mode }));
+  const p = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: redirectUri(), response_type: "token",
+    scope: DRIVE_SCOPE, include_granted_scopes: "true", state
+  });
+  const email = lsGet(SK.email);
+  if (email) p.set("login_hint", email);
+  p.set("prompt", mode === "silent" ? "none" : (email ? "consent" : "select_account"));
+  location.href = "https://accounts.google.com/o/oauth2/v2/auth?" + p.toString();
+}
+// runs on startup; returns true if it is sending the user back to Google
+function handleAuthReturn(){
+  const h = location.hash;
+  if (!h || h.indexOf("state=") < 0) return false;
+  const p = new URLSearchParams(h.slice(1));
+  history.replaceState(null, "", location.pathname + location.search);
+  let saved = null; try { saved = JSON.parse(lsGet(SK.auth)); } catch {}
+  lsDel(SK.auth);
+  if (!saved || p.get("state") !== saved.state) return false;
+  const token = p.get("access_token");
+  if (token) {
+    const scopes = (p.get("scope") || DRIVE_SCOPE).split(" ");
+    if (!scopes.includes(DRIVE_SCOPE)) { syncState = "noscope"; return false; }
+    const secs = parseInt(p.get("expires_in") || "3600", 10);
+    lsSet(SK.token, JSON.stringify({ token, exp: Date.now() + (secs - 60) * 1000 }));
+    lsSet(SK.on, "1");
+    syncState = "syncing";
+    checkAccountThenSync(token);
+    return false;
+  }
+  const error = p.get("error") || "";
+  if (saved.mode === "silent" && /required/.test(error)) { startAuth("interactive"); return true; }
+  syncState = error === "access_denied" ? "denied" : "error";
+  return false;
+}
+async function checkAccountThenSync(token){
+  const email = await driveEmail(token);
+  const prev = lsGet(SK.email);
+  if (email && prev && email !== prev &&
+      !confirm("You're now signed in as " + email + ", but this device was synced with " + prev +
+               ".\n\nCopy this device's entries into " + email + "'s Google Drive?")) {
+    await disconnectDrive(false);
+    return;
+  }
+  if (email) lsSet(SK.email, email);
+  syncNow();
+}
+async function disconnectDrive(ask){
+  const token = getToken();
+  if (token) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(token),
+    { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" } }).catch(() => {});
+  [SK.on, SK.token, SK.email, SK.last, SK.dirty].forEach(lsDel);
+  syncState = "idle";
+  if (ask && confirm("Google Drive is disconnected. Your entries are still saved in your Drive.\n\nAlso remove them from this device? (Choose this on a shared device.)")) {
+    for (const k of TABS) data[k] = [];
+    myValues = [];
+    lsDel(MY_VALUES_KEY); lsDel(MY_VALUES_U_KEY); lsDel(DELETED_KEY);
+    writeAll(); renderHowto();
+  }
+  render();
+  updateSyncUI();
+}
+
+/* ---- UI ---- */
+function setSyncState(s){ syncState = s; updateSyncUI(); }
+function agoLabel(ts){
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
+  return new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+function updateSyncUI(){
+  if (!GOOGLE_CLIENT_ID) return;
+  $("syncMenu").style.display = "block";
+  const on = syncOn();
+  $("syncOffBtn").style.display = on ? "flex" : "none";
+  $("syncBtnLabel").textContent = !on ? "Back up to Google Drive" : (getToken() ? "Sync now" : "Reconnect Google Drive");
+  const email = lsGet(SK.email), last = parseInt(lsGet(SK.last) || "0", 10);
+  $("syncInfo").textContent = !on ? "Keep your entries safe and on all your devices." :
+    (syncState === "syncing" ? "Syncing…" : (last ? "Synced " + agoLabel(last) : "Not synced yet")) + (email ? " · " + email : "");
+
+  const bar = $("syncBar");
+  const msgs = {
+    expired: ["☁️", "Reconnect Google Drive", lsGet(SK.dirty) ? "You have changes that aren't backed up yet." : "Sign-in expired. Tap to sync again.", "Reconnect"],
+    error: ["⚠️", "Couldn't sync", "Your entries are safe on this device. Check your connection and try again.", "Retry"],
+    denied: ["☁️", "Google Drive not connected", "You can turn it on any time from the ⋯ menu.", null],
+    noscope: ["☁️", "Drive access wasn't allowed", "MindBloom needs permission to use its own Drive folder. Try again and tick the box.", "Try again"]
+  };
+  const m = msgs[syncState];
+  if (!m || (syncState !== "denied" && syncState !== "noscope" && !on)) { bar.style.display = "none"; bar.innerHTML = ""; renderBackupReminder(); return; }
+  bar.style.display = "block";
+  bar.innerHTML = '<div class="backup-reminder"><span class="br-ico">' + m[0] + '</span>' +
+    '<div class="br-text"><div class="br-title">' + esc(m[1]) + '</div><div class="br-sub">' + esc(m[2]) + '</div></div>' +
+    '<div class="br-actions">' + (m[3] ? '<button class="br-btn" id="syncBarBtn">' + esc(m[3]) + '</button>' : '') +
+    '<button class="br-dismiss" id="syncBarX" aria-label="Dismiss">✕</button></div></div>';
+  if (m[3]) $("syncBarBtn").addEventListener("click", syncButton);
+  $("syncBarX").addEventListener("click", () => { bar.style.display = "none"; bar.innerHTML = ""; });
+  renderBackupReminder();
+}
+function syncButton(){
+  $("menuPop").classList.remove("open");
+  if (!syncOn()) { startAuth("interactive"); return; }
+  if (getToken()) syncNow();
+  else startAuth("silent");
+}
+$("syncBtn").addEventListener("click", syncButton);
+$("syncOffBtn").addEventListener("click", () => { $("menuPop").classList.remove("open"); disconnectDrive(true); });
+
+function initSync(){
+  // ask the browser not to clear this app's storage when space runs low
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist(); }).catch(() => {}); } catch {}
+  if (!GOOGLE_CLIENT_ID) return;
+  if (handleAuthReturn()) return;
+  updateSyncUI();
+  if (syncOn() && syncState === "idle") {
+    if (getToken()) syncNow(); else setSyncState("expired");
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && syncOn() && getToken()) syncNow();
+  });
+}
+
 updateLockMenuLabel();
 if(hasPin()) showLock("unlock");
 
 setTab("reframe");
 load();
+initSync();
 </script>
 </body>
 </html>
